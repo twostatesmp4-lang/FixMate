@@ -1,0 +1,23 @@
+{
+  "_note": "Fictional demo data. Both of us build and test against exactly this.",
+  "unit": {
+    "brand": "Daikin",
+    "model": "FTKM35",
+    "type": "Split AC",
+    "refrigerant": "R32",
+    "error_code": "E4",
+    "symptom": "No cooling, E4 on display",
+    "expected_cause": "Low refrigerant pressure / leak",
+    "expected_fix": "Re-flare joint, evacuate, recharge to manual spec"
+  },
+  "customers": [
+    {"id": "C001", "name": "Ramesh Patel", "area": "Satellite, Ahmedabad", "phone": "+91-90000-00001", "email": "ramesh.demo@example.com"},
+    {"id": "C002", "name": "Neha Shah", "area": "Vastrapur, Ahmedabad", "phone": "+91-90000-00002", "email": "neha.demo@example.com"}
+  ],
+  "jobs": [
+    {"job_id": "J1001", "customer_id": "C001", "model": "Daikin FTKM35", "reported_fault": "E4, no cooling"},
+    {"job_id": "J1002", "customer_id": "C002", "model": "Daikin FTKM35", "reported_fault": "Water leaking from indoor unit"}
+  ],
+  "supervisor": {"name": "Demo Supervisor", "email": "supervisor.demo@example.com"},
+  "golden_test": "Ask: 'Daikin FTKM35 shows E4, what is the cause?' Must answer from the manual and cite the page."
+}

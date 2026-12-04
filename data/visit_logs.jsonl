@@ -1,0 +1,1 @@
+{"log_id": "LOG-31060736", "timestamp": "2026-11-29T15:50:30.742832+00:00", "job_id": "J1001", "customer_id": "C001", "model": "LG Dual Inverter", "issue": "CH05, no cooling", "resolution": "Checked wiring and reconnected PCB", "parts_used": ["GEN-RLY-16"]}

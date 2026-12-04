@@ -1,0 +1,22 @@
+[
+  {"part_id": "DK-PCB-01", "name": "Indoor Main PCB", "models": ["daikin", "ftkm35"], "qty": 4, "price": 4200},
+  {"part_id": "DK-PCB-02", "name": "Outdoor Inverter PCB", "models": ["daikin", "ftkm35"], "qty": 2, "price": 6800},
+  {"part_id": "DK-THM-03", "name": "Room Temperature Thermistor", "models": ["daikin", "ftkm35"], "qty": 12, "price": 450},
+  {"part_id": "DK-THM-04", "name": "Evaporator Coil Sensor", "models": ["daikin", "ftkm35"], "qty": 9, "price": 520},
+  {"part_id": "DK-FAN-05", "name": "Outdoor Condenser Fan Motor", "models": ["daikin", "ftkm35"], "qty": 3, "price": 3100},
+  {"part_id": "DK-FAN-06", "name": "Indoor Blower Motor", "models": ["daikin", "ftkm35"], "qty": 5, "price": 2400},
+  {"part_id": "DK-SWG-07", "name": "Louver Swing Stepper Motor", "models": ["daikin", "ftkm35"], "qty": 7, "price": 650},
+  {"part_id": "DK-VLV-08", "name": "Electronic Expansion Valve (EEV)", "models": ["daikin", "ftkm35"], "qty": 0, "price": 2900},
+  {"part_id": "GEN-REF-09", "name": "R32 Refrigerant Cylinder (1kg)", "models": ["daikin", "ftkm35", "lg", "carrier", "mitsubishi"], "qty": 14, "price": 1100},
+  {"part_id": "GEN-FLR-10", "name": "Brass Flare Nut 1/4 inch", "models": ["daikin", "ftkm35", "lg", "carrier", "mitsubishi"], "qty": 30, "price": 120},
+  {"part_id": "GEN-FLR-11", "name": "Brass Flare Nut 3/8 inch", "models": ["daikin", "ftkm35", "lg", "carrier", "mitsubishi"], "qty": 25, "price": 150},
+  {"part_id": "GEN-COP-12", "name": "Insulated Copper Pipe Kit (3m)", "models": ["daikin", "ftkm35", "lg", "carrier", "mitsubishi"], "qty": 8, "price": 1850},
+  {"part_id": "GEN-CAP-13", "name": "Run Capacitor 35uF", "models": ["daikin", "lg", "carrier", "mitsubishi"], "qty": 18, "price": 320},
+  {"part_id": "GEN-DRN-14", "name": "Flexible Drain Hose (2m)", "models": ["daikin", "ftkm35", "lg", "carrier", "mitsubishi"], "qty": 20, "price": 250},
+  {"part_id": "GEN-PMP-15", "name": "Condensate Drain Pump", "models": ["daikin", "ftkm35", "lg", "carrier", "mitsubishi"], "qty": 3, "price": 2700},
+  {"part_id": "GEN-RLY-16", "name": "Power Relay 30A", "models": ["daikin", "lg", "carrier", "mitsubishi"], "qty": 11, "price": 380},
+  {"part_id": "LG-PCB-17", "name": "LG Dual Inverter Outdoor PCB", "models": ["lg"], "qty": 0, "price": 5600},
+  {"part_id": "LG-FAN-18", "name": "LG Indoor Cross-Flow Fan", "models": ["lg"], "qty": 4, "price": 1400},
+  {"part_id": "CR-CMP-19", "name": "Carrier Rotary Compressor 1.5T", "models": ["carrier"], "qty": 1, "price": 9500},
+  {"part_id": "MT-SEN-20", "name": "Mitsubishi Discharge Pipe Sensor", "models": ["mitsubishi"], "qty": 6, "price": 780}
+]

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FixMate</title>
+<style>
+  :root { --navy:#14264f; --blue:#4285f4; --tint:#eef3fd; --ink:#0f1016; --grey:#5f6368; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Roboto, sans-serif; background:#fff; color:var(--ink);
+         display:flex; flex-direction:column; height:100vh; max-width:640px; margin:0 auto; }
+  header { padding:16px 20px 8px; display:flex; align-items:center; justify-content:space-between; }
+  h1 { margin:0; font-size:22px; color:var(--navy); }
+  .sub { color:var(--grey); font-size:13px; padding:0 20px 8px; }
+  .pill { font-size:12px; padding:4px 10px; border-radius:999px; background:var(--tint); color:var(--grey); }
+  .pill.on { background:#e6f4ea; color:#1e8e3e; } .pill.speak { background:#e8f0fe; color:var(--blue); }
+  #log { flex:1; overflow-y:auto; padding:8px 20px; display:flex; flex-direction:column; gap:8px; }
+  .bubble { max-width:85%; padding:10px 14px; border-radius:14px; font-size:15px; line-height:1.4; }
+  .bubble.user { align-self:flex-end; background:var(--blue); color:#fff; }
+  .bubble.agent { align-self:flex-start; background:var(--tint); }
+  .tool { align-self:flex-start; font-size:12px; color:var(--navy); background:#fff; border:1px solid #d2dcef; border-radius:8px; padding:6px 10px; }
+  .tool span { color:var(--grey); }
+  .report { align-self:stretch; font-size:13px; background:#e6f4ea; border:1px solid #b7dfc2; border-radius:10px; padding:10px 12px; line-height:1.5; }
+  .report span { color:#5f6368; }
+  .err { color:#c5221f; background:#fce8e6; border-radius:8px; padding:8px 10px; font-size:13px; word-break:break-word; }
+  footer { padding:16px 20px 28px; display:flex; justify-content:center; }
+  #mic { width:150px; height:150px; border-radius:50%; border:0; background:var(--navy); color:#fff; font-size:18px; font-weight:600; cursor:pointer; }
+  #mic.live { background:var(--blue); box-shadow:0 0 0 10px rgba(66,133,244,.2); }
+</style>
+</head>
+<body>
+  <header><h1>FixMate</h1><span id="status" class="pill">Idle</span></header>
+  <div class="sub">Hands-free help for field technicians. Try: "My LG split AC is showing an error code and not cooling."</div>
+  <div id="log"></div>
+  <footer><button id="mic">Tap to talk</button></footer>
+  <script src="app.js"></script>
+</body>
+</html>

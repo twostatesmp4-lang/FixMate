@@ -1,23 +1,9 @@
 {
-  "_note": "Fictional demo data. Both of us build and test against exactly this.",
- "unit": {
-    "brand": "LG",
-    "model": "Dual Inverter",
-    "type": "Split AC",
-    "refrigerant": "R32",
-    "error_code": "CH05",
-    "symptom": "No cooling, CH05 on display",
-    "expected_cause": "Communication error between indoor and outdoor unit",
-    "expected_fix": "Check wiring connections and PCB"
-  },
+  "_note": "FILL THIS IN from your own manuals (LG, Carrier, Mitsubishi). Pick ONE unit and ONE error code that really appears in a manual, and use it in every test and in the demo video.",
+  "unit": {"brand": "LG", "model": "FILL FROM MANUAL", "error_code": "FILL FROM MANUAL", "symptom": "no cooling"},
   "customers": [
-    {"id": "C001", "name": "Ramesh Patel", "area": "Satellite, Ahmedabad", "phone": "+91-90000-00001", "email": "ramesh.demo@example.com"},
-    {"id": "C002", "name": "Neha Shah", "area": "Vastrapur, Ahmedabad", "phone": "+91-90000-00002", "email": "neha.demo@example.com"}
+    {"id": "C001", "name": "Ramesh Patel", "area": "Satellite, Ahmedabad"},
+    {"id": "C002", "name": "Neha Shah", "area": "Vastrapur, Ahmedabad"}
   ],
-  "jobs": [
-    {"job_id": "J1001", "customer_id": "C001", "model": "Daikin FTKM35", "reported_fault": "E4, no cooling"},
-    {"job_id": "J1002", "customer_id": "C002", "model": "Daikin FTKM35", "reported_fault": "Water leaking from indoor unit"}
-  ],
-  "supervisor": {"name": "Demo Supervisor", "email": "supervisor.demo@example.com"},
-  "golden_test": "Ask: 'Daikin FTKM35 shows E4, what is the cause?' Must answer from the manual and cite the page."
+  "golden_test": "Ask about the chosen error code. It must answer from the manual and say the page."
 }

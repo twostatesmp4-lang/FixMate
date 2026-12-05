@@ -1,5 +1,7 @@
 import asyncio
 import os
+import time
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,23 +15,37 @@ from google import genai
 from google.genai import types
 
 import fixmate_agent as agent
+import economics
 
-# Two modes, chosen in .env:
-#  - AI Studio key (free):  GEMINI_API_KEY=...
-#  - Vertex AI (uses your Google Cloud credits): USE_VERTEX=true, GOOGLE_CLOUD_PROJECT=..., GOOGLE_CLOUD_LOCATION=global
-# If a model name is rejected, copy the current Live model name from AI Studio / Vertex AI and set LIVE_MODEL in .env.
+# Three ways to connect, picked automatically from .env:
+#  1. USE_VERTEX_KEY=true -> a Google Cloud console (Vertex AI) API key in GEMINI_API_KEY, billed to your credits
+#  2. USE_VERTEX=true + GOOGLE_CLOUD_PROJECT -> Vertex AI with gcloud login (also what Cloud Run uses)
+#  3. otherwise GEMINI_API_KEY is an AI Studio key (starts with "AIza" or the newer "AQ.")
+# The app tries several voice model names in order and uses the first one that connects.
+API_KEY = os.getenv("GEMINI_API_KEY", "")
 USE_VERTEX = os.getenv("USE_VERTEX", "").lower() in ("1", "true", "yes")
+_defaults = [
+    "gemini-3.8-live",
+    "gemini-live-2.5-flash-native-audio",
+    "gemini-live-2.5-flash-preview-native-audio-09-2025",
+    "gemini-2.5-flash-native-audio-preview-12-2025",
+]
+MODELS = ([os.environ["LIVE_MODEL"]] if os.getenv("LIVE_MODEL") else []) + _defaults
+
+# CANDIDATES = every (label, client, model) we will try, in order, until one connects.
 if USE_VERTEX:
-    client = genai.Client(
-        vertexai=True,
-        project=os.environ["GOOGLE_CLOUD_PROJECT"],
-        location=os.getenv("GOOGLE_CLOUD_LOCATION", "global"),
-    )
-    MODEL = os.getenv("LIVE_MODEL", "gemini-live-2.5-flash-preview-native-audio-09-2025")
+    project = os.environ["GOOGLE_CLOUD_PROJECT"]
+    locations = [os.environ["GOOGLE_CLOUD_LOCATION"]] if os.getenv("GOOGLE_CLOUD_LOCATION") else ["us-central1", "global"]
+    clients = [(loc, genai.Client(vertexai=True, project=project, location=loc)) for loc in locations]
+    MODE = f"Vertex AI, project {project}, locations {locations}"
+elif os.getenv("USE_VERTEX_KEY", "").lower() in ("1", "true", "yes"):
+    clients = [("vertex-key", genai.Client(vertexai=True, api_key=API_KEY))]
+    MODE = "Google Cloud API key (Vertex AI, uses your credits)"
 else:
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    MODEL = os.getenv("LIVE_MODEL", "gemini-3.8-live")
-print(f"FixMate using {'Vertex AI' if USE_VERTEX else 'AI Studio key'} with model {MODEL}")
+    clients = [("ai-studio", genai.Client(api_key=API_KEY))]
+    MODE = "AI Studio key"
+CANDIDATES = [(f"{label}/{m}", c, m) for label, c in clients for m in MODELS]
+print(f"FixMate using {MODE}. Will try {len(CANDIDATES)} model/location combinations.", flush=True)
 app = FastAPI()
 
 
@@ -46,24 +62,52 @@ def build_config() -> types.LiveConnectConfig:
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
     await ws.accept()
-    state = {}  # this conversation's memory: plan, current step, draft log
+    state = {"t0": time.time()}  # this conversation's memory: plan, step, draft log, timer
     try:
-        async with client.aio.live.connect(model=MODEL, config=build_config()) as session:
+        async with AsyncExitStack() as stack:
+            session, last_err = None, None
+            for label, cl, model_name in CANDIDATES:
+                try:
+                    session = await stack.enter_async_context(
+                        cl.aio.live.connect(model=model_name, config=build_config())
+                    )
+                    print(f"[FixMate] connected with {label}", flush=True)
+                    break
+                except Exception as e:
+                    last_err = e
+                    print(f"[FixMate] {label} failed: {e}", flush=True)
+            if session is None:
+                raise RuntimeError(f"No voice model worked. Last error: {last_err}. Tried {len(CANDIDATES)} combinations.")
 
             async def from_browser():
+                n = 0
                 while True:
                     msg = await ws.receive()
                     if msg["type"] == "websocket.disconnect":
+                        print(f"[FixMate] browser disconnected after {n} audio chunks", flush=True)
                         return
                     data = msg.get("bytes")
                     if data:
+                        n += 1
+                        if n in (1, 10, 50) or n % 250 == 0:
+                            print(f"[FixMate] audio chunks received from browser: {n} (last size {len(data)} bytes)", flush=True)
                         await session.send_realtime_input(
                             audio=types.Blob(data=data, mime_type="audio/pcm;rate=16000")
                         )
 
             async def to_browser():
+                n_resp = 0
                 while True:
                     async for resp in session.receive():
+                        n_resp += 1
+                        if n_resp <= 25:
+                            kinds = [k for k in ("setup_complete", "server_content", "tool_call", "go_away", "usage_metadata")
+                                     if getattr(resp, k, None)]
+                            sc_ = resp.server_content
+                            if sc_:
+                                kinds += ["sc." + k for k in ("model_turn", "interrupted", "turn_complete", "input_transcription", "output_transcription")
+                                          if getattr(sc_, k, None)]
+                            print(f"[FixMate] gemini message #{n_resp}: {kinds}", flush=True)
                         sc = resp.server_content
                         if sc:
                             if sc.interrupted:
@@ -95,10 +139,16 @@ async def ws_endpoint(ws: WebSocket):
                 if t.exception():
                     raise t.exception()
     except Exception as e:  # show problems (bad key, wrong model name) on screen
+        print(f"[FixMate] session error: {type(e).__name__}: {e}", flush=True)
         try:
             await ws.send_json({"type": "error", "text": f"{type(e).__name__}: {e}"})
         except Exception:
             pass
+
+
+@app.get("/api/economics")
+def economics_endpoint(seconds: float = 600):
+    return economics.compute(seconds)
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")

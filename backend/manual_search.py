@@ -10,6 +10,7 @@ import logging
 import math
 import re
 import sys
+import threading
 from pathlib import Path
 
 from pypdf import PdfReader
@@ -17,6 +18,7 @@ from pypdf import PdfReader
 logging.getLogger("pypdf").setLevel(logging.ERROR)  # hide harmless font warnings
 MANUALS_DIR = Path(__file__).resolve().parent.parent / "manuals"
 CACHE_PATH = Path(__file__).resolve().parent.parent / "data" / "manual_cache.json"
+_lock = threading.Lock()
 _pages = None  # list of dicts: {"source", "page", "text", "tokens"}
 _df = {}
 
@@ -30,6 +32,11 @@ def _tok(s: str):
 
 
 def _load():
+    with _lock:
+        _load_locked()
+
+
+def _load_locked():
     """Read every PDF once. The text is cached in data/manual_cache.json so later starts take a second."""
     global _pages
     if _pages is not None:
@@ -42,7 +49,7 @@ def _load():
     changed = False
     for pdf in sorted(MANUALS_DIR.glob("*.pdf")):
         st = pdf.stat()
-        sig = [st.st_size, int(st.st_mtime)]
+        sig = [st.st_size]  # size only, so the cache still works after the files are copied elsewhere
         entry = cache.get(pdf.name)
         if entry and entry.get("sig") == sig:
             texts = entry["pages"]

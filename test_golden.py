@@ -1,11 +1,11 @@
 import json
-from tools import search_manual
+from backend.tools import search_manual
 
 with open("shared/demo_facts.json", encoding="utf-8") as f:
     facts = json.load(f)
 
 unit = facts["unit"]
-model = f"{unit['brand']} {unit['model']}"          # "Daikin FTKM35"
+model = f"{unit['brand']} {unit['model']}"          
 error_code = unit["error_code"]                     # "E4"
 query = f"{error_code} cause {unit['expected_cause']}"
 

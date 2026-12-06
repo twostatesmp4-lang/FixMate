@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import json
 import os
 import time
 from contextlib import AsyncExitStack
@@ -25,8 +27,8 @@ import economics
 API_KEY = os.getenv("GEMINI_API_KEY", "")
 USE_VERTEX = os.getenv("USE_VERTEX", "").lower() in ("1", "true", "yes")
 _defaults = [
-    "gemini-3.8-live",
     "gemini-live-2.5-flash-native-audio",
+    "gemini-3.8-live",
     "gemini-live-2.5-flash-preview-native-audio-09-2025",
     "gemini-2.5-flash-native-audio-preview-12-2025",
 ]
@@ -44,40 +46,86 @@ elif os.getenv("USE_VERTEX_KEY", "").lower() in ("1", "true", "yes"):
 else:
     clients = [("ai-studio", genai.Client(api_key=API_KEY))]
     MODE = "AI Studio key"
+import agent_tools
+agent_tools.PLAN_CLIENT = clients[0][1]
 CANDIDATES = [(f"{label}/{m}", c, m) for label, c in clients for m in MODELS]
 print(f"FixMate using {MODE}. Will try {len(CANDIDATES)} model/location combinations.", flush=True)
 app = FastAPI()
 
 
-def build_config() -> types.LiveConnectConfig:
+VOICE = os.getenv("VOICE_NAME", "Charon")  # pinned so the voice does not change mid-conversation
+LANGS = {"en": "English", "hi": "Hindi (Devanagari script)", "gu": "Gujarati", "mr": "Marathi", "ta": "Tamil", "bn": "Bengali"}
+
+
+def lang_rule(lang: str) -> str:
+    if lang in LANGS:
+        return (f"\n\nFIXED LANGUAGE: the technician chose {LANGS[lang]}. ALWAYS speak and reply in {LANGS[lang]}, "
+                "even if their words sound like another language. Never switch. Keep error codes, part names and model numbers exactly as written. "
+                "Write search_manual queries in English.")
+    return ("\n\nLANGUAGE: reply in the language of the technician's MOST RECENT sentence only. Do not carry over a language from earlier turns. "
+            "Two people may take turns and switch language every sentence: always follow the latest sentence. Hindi (Devanagari) and Gujarati are different languages: if unsure which, use Hindi or Hinglish. "
+            "Always write search_manual queries in English, e.g. 'E04 error LG'.")
+
+
+def build_config(compress: bool = True, lang: str = "", resume: str = "") -> types.LiveConnectConfig:
+    extra = {}
+    if compress:  # lets audio+video sessions run longer than the default short limit
+        extra["context_window_compression"] = types.ContextWindowCompressionConfig(sliding_window=types.SlidingWindow())
     return types.LiveConnectConfig(
+        **extra,
         response_modalities=["AUDIO"],
-        system_instruction=agent.SYSTEM_PROMPT,
+        system_instruction=agent.SYSTEM_PROMPT + lang_rule(lang) + resume,
+        speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=VOICE))),
         tools=[types.Tool(function_declarations=agent.FUNCTION_DECLARATIONS)],
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
     )
 
 
+SESSIONS: dict = {}  # job memory kept across stop/start, language change and dropped connections
+
+
+def get_state(sid: str) -> dict:
+    now = time.time()
+    for k in [k for k, v in SESSIONS.items() if now - v.get("seen", now) > 6 * 3600]:
+        SESSIONS.pop(k, None)
+    st = SESSIONS.get(sid) if sid else None
+    if st is None or st.get("closed"):  # unknown id, or the last job was finished: start a fresh job
+        st = {"t0": now}
+        if sid:
+            SESSIONS[sid] = st
+    st["seen"] = now
+    return st
+
+
 @app.websocket("/ws")
-async def ws_endpoint(ws: WebSocket):
+async def ws_endpoint(ws: WebSocket, lang: str = "", sid: str = ""):
     await ws.accept()
-    state = {"t0": time.time()}  # this conversation's memory: plan, step, draft log, timer
+    state = get_state(sid)  # this job's memory: plan, step, draft log, timer
+    state["lang_name"] = LANGS.get(lang, "English")
+    resume = agent.resume_note(state)
+    print(f"[FixMate] voice={VOICE} lang={lang or 'auto'}", flush=True)
+    print(f"[FixMate] session sid={sid[:8]!r} resume={'yes' if resume else 'no'}", flush=True)
     try:
         async with AsyncExitStack() as stack:
             session, last_err = None, None
             for label, cl, model_name in CANDIDATES:
-                try:
-                    session = await stack.enter_async_context(
-                        cl.aio.live.connect(model=model_name, config=build_config())
-                    )
-                    print(f"[FixMate] connected with {label}", flush=True)
+                for compress in (True, False):
+                    try:
+                        session = await stack.enter_async_context(
+                            cl.aio.live.connect(model=model_name, config=build_config(compress, lang, resume))
+                        )
+                        print(f"[FixMate] connected with {label} (compression={compress})", flush=True)
+                        break
+                    except Exception as e:
+                        last_err = e
+                        print(f"[FixMate] {label} compression={compress} failed: {e}", flush=True)
+                if session is not None:
                     break
-                except Exception as e:
-                    last_err = e
-                    print(f"[FixMate] {label} failed: {e}", flush=True)
             if session is None:
                 raise RuntimeError(f"No voice model worked. Last error: {last_err}. Tried {len(CANDIDATES)} combinations.")
+
+            nv = [0]
 
             async def from_browser():
                 n = 0
@@ -86,6 +134,20 @@ async def ws_endpoint(ws: WebSocket):
                     if msg["type"] == "websocket.disconnect":
                         print(f"[FixMate] browser disconnected after {n} audio chunks", flush=True)
                         return
+                    txt = msg.get("text")
+                    if txt:  # camera frames arrive as small JSON text messages
+                        try:
+                            j = json.loads(txt)
+                            if j.get("type") == "video" and j.get("data"):
+                                nv[0] += 1
+                                if nv[0] in (1, 10) or nv[0] % 60 == 0:
+                                    print(f"[FixMate] camera frames received: {nv[0]}", flush=True)
+                                await session.send_realtime_input(
+                                    video=types.Blob(data=base64.b64decode(j["data"]), mime_type="image/jpeg")
+                                )
+                        except Exception as e:
+                            print(f"[FixMate] bad video frame: {e}", flush=True)
+                        continue
                     data = msg.get("bytes")
                     if data:
                         n += 1

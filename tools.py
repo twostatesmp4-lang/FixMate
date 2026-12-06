@@ -7,12 +7,10 @@ from datetime import datetime, timezone
 from pypdf import PdfReader
 
 logging.getLogger("pypdf").setLevel(logging.ERROR)
-
 MANUALS_DIR = "manuals"
 INVENTORY_PATH = "data/inventory.json"
 VISIT_LOG_PATH = "data/visit_logs.jsonl"
 STOPWORDS = {"is", "in", "on", "at", "to", "of", "the", "and", "or", "for", "what", "shows", "a", "an"}
-
 
 # --- TASK B: search_manual ---
 def search_manual(query: str, model: str, top_k: int = 3) -> list[dict]:

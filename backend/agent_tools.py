@@ -36,18 +36,83 @@ DEMO_JOB_ID, DEMO_CUSTOMER_ID = "J1001", "C001"
 
 
 # ---------- 1. manual search ----------
+PLAN_CLIENT = None  # a google-genai client, set by main.py
+PLAN_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"]
+
+
+def _auto_plan(hits, query, lang_name):
+    """Draft a 3-5 step checklist from the manual excerpts on the server, so a plan always exists
+    (the voice model does not reliably call start_plan itself)."""
+    if PLAN_CLIENT is None:
+        return None
+    try:
+        from google.genai import types
+    except Exception:
+        return None
+    excerpts = "\n---\n".join(f"[page {h['page']}] {str(h['text'])[:700]}" for h in hits[:3])
+    prompt = (f"You draft a field repair checklist for an air conditioner technician from service manual excerpts.\n"
+              f"Fault: {query}\nExcerpts:\n{excerpts}\n\n"
+              f"Write 3 to 5 short, concrete checking steps in order, based only on the excerpts and basic safe practice. "
+              f"Step 1 must be to isolate power at the breaker. Each step under 15 words. Do not invent numbers or specifications. "
+              f"Write the steps in {lang_name}. Output ONLY a JSON array of strings.")
+    for model in PLAN_MODELS:
+        try:
+            r = PLAN_CLIENT.models.generate_content(
+                model=model, contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2))
+            steps = [str(x).strip() for x in json.loads(r.text) if str(x).strip()][:6]
+            if len(steps) >= 2:
+                return steps
+        except Exception as e:
+            print(f"[FixMate] auto plan with {model} failed: {e}", flush=True)
+    return None
+
+
+def _clean_query(query: str):
+    """Fix speech/vision slips: 'EO4' or 'E 04' or 'E-04' -> 'E04'. Return (cleaned query, fault codes found)."""
+    q = str(query or "")
+    q = re.sub(r"\b([A-Za-z]{1,2})[\s\-]?[Oo](\d)\b", r"\g<1>0\2", q)      # letter O typed for zero
+    q = re.sub(r"\b([A-Za-z]{1,2})[\s\-](\d{1,3})\b", r"\1\2", q)           # 'E 04' / 'E-04'
+    codes = re.findall(r"\b[A-Za-z]{1,2}\d{1,3}\b", q)
+    return q, codes
+
+
 def search_manual(query: str, model: str | None = None, state=None):
-    hits = manual_search.search(query, model)            # fast, cached
+    q, codes = _clean_query(query)
+    if state is not None:
+        if model:
+            state['brand'] = str(model)
+        if codes:
+            state['issue'] = codes[0].upper() + ' fault'
+    tries = [q]
+    if codes:                                             # code-only retries, in case the query had other-language words
+        brand = (model or "").strip()
+        tries += [f"{codes[0]} error {brand}".strip(), codes[0]]
+    hits = []
+    for t in tries:
+        hits = manual_search.search(t, model)             # fast, cached
+        if hits:
+            break
     if not hits:                                          # fall back to Mehak's model-filtered search
         try:
-            old = mehak.search_manual(query=query, model=model or "")
+            old = mehak.search_manual(query=q, model=model or "")
             hits = [{"text": h["text"], "page": h["page"], "source": h["file"]}
                     for h in old if "error" not in h]
         except Exception:
             hits = []
+    print(f"[FixMate] search_manual query={query!r} cleaned={q!r} model={model!r} -> {len(hits)} hits", flush=True)
     if not hits:
         return {"found": False, "note": "No matching section in the manuals."}
-    return {"found": True, "results": hits[:3]}
+    out = {"found": True, "results": hits[:3]}
+    if state is not None and codes and not state.get("plan"):
+        steps = _auto_plan(hits, q, state.get("lang_name", "English"))
+        if steps:
+            state["plan"], state["idx"] = steps, 0
+            out.update({"plan_saved": True, "auto_plan": steps,
+                        "instruction": "The repair plan is ALREADY saved and shown on the technician's screen. Do NOT call start_plan. "
+                                       "Say the safety warning, then ONLY step 1, citing the manual page, then stop and wait. "
+                                       "Never read two steps together and never invent steps."})
+    return out
 
 
 # ---------- 2. step-by-step tracking ----------
